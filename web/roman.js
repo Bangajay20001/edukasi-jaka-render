@@ -372,8 +372,8 @@ export const fxCard = (p, kind, opts = {}) => {
       p.dot(x, y, 34, '#ffffff'); p.dot(x, y, 26, i % 2 ? '#5aaec4' : '#e8d27a');
       if (i % 5 < 4) p.stroke([[x + 28, y], [x + 72, y]], 6, '#ffffff');
     }
-    g.fillStyle = '#ffffff'; g.font = 'bold 58px DejaVu Sans, sans-serif'; g.textAlign = 'center';
-    g.strokeStyle = '#1d1d22'; g.lineWidth = 10; g.strokeText('van der Waals', cx, cy + 300); g.fillText('van der Waals', cx, cy + 300);
+    g.fillStyle = '#ffffff'; g.font = 'bold 44px DejaVu Sans, sans-serif'; g.textAlign = 'center';
+    g.strokeStyle = '#1d1d22'; g.lineWidth = 8; g.strokeText('van der Waals', cx, cy + 300); g.fillText('van der Waals', cx, cy + 300);
   } else if (kind === 'icons') {
     const items = [['LEM', '#e8c45a'], ['PENGISAP', '#5aaec4'], ['LENGKET', '#c25a7a']];
     items.forEach(([label, col], i) => {

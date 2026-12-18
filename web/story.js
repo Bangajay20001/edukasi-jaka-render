@@ -85,7 +85,7 @@ export const fxAt = (f, T) => {
   if (f >= 700 && f < 900) FX('setae', [0.9, 3.3, 1.3], 0.48, { t: q(ramp(f, 700, 750) * (1 - ramp(f, 855, 900))) });
   if (f >= 845 && f < 1040) FX('spatulae', [0.9, 3.3, 1.3], 0.48, { t: q(ramp(f, 845, 895) * (1 - ramp(f, 995, 1040))) });
   if (f >= 1000 && f < 1190) FX('molecules', [0.9, 3.35, 1.35], 0.42, { t: q(ramp(f, 1000, 1050) * (1 - ramp(f, 1145, 1190))) });
-  if (f >= 1280 && f < 1400) FX('tag', [0.9, 2.75, 1.2], 0.8, { text: '1 jari cukup!', t: q(ramp(f, 1280, 1310) * (1 - ramp(f, 1365, 1400))) });
+  if (f >= 1280 && f < 1400) FX('tag', [0.9, 2.75, 1.2], 0.52, { text: '1 jari cukup!', t: q(ramp(f, 1280, 1310) * (1 - ramp(f, 1365, 1400))) });
   if (f >= 1400 && f < 1560) FX('lamellae', [0.9, 3.35, 1.35], 0.44, { t: q(ramp(f, 1400, 1440) * (1 - ramp(f, 1520, 1560))) });
   if (f >= 1980) FX('tag', [0, 3.6, 1.6], 1.15, { text: 'Sains, bukan sulap!', t: q(ramp(f, 1980, 2040)) });
   return out;
