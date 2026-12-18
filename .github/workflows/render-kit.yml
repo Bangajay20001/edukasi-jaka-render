@@ -1,0 +1,149 @@
+# Render farm kartun "Ayam Tanpa Kepala yang Tetap Hidup" (Mike)
+# Cara pakai: tab Actions > "Render kartun" > Run workflow > isi input > Run.
+# Frame dibagi ke N job paralel (matrix); tiap job render 1 range lalu upload
+# frame-nya sebagai artifact. Job combine menggabungkan semua artifact jadi
+# preview MP4 TANPA SUARA (audio/VO tidak ada di repo ini — finishing + audio
+# tetap dilakukan lokal dengan finish.sh + mix_raw.wav).
+name: Render kit edukasi
+
+on:
+  workflow_dispatch:
+    inputs:
+      total_frames:
+        description: 'Jumlah total frame video (frame 0 .. total-1)'
+        required: true
+        default: '2130'
+        type: number
+      chunks:
+        description: 'Jumlah job paralel (chunk)'
+        required: true
+        default: '20'
+        type: number
+      first_frame:
+        description: 'Frame pertama yang di-render'
+        required: false
+        default: '0'
+        type: number
+      last_frame:
+        description: 'Frame terakhir yang di-render (-1 = total-1)'
+        required: false
+        default: '-1'
+        type: number
+      quality:
+        description: 'Kualitas JPEG frame (0..1)'
+        required: false
+        default: '0.96'
+      label:
+        description: 'Label run ini (dipakai di nama artifact)'
+        required: false
+        default: 'cicak-kit'
+
+permissions:
+  contents: read
+
+# Jangan ada 2 run dengan label sama yang jalan barengan (nama artifact bentrok).
+concurrency:
+  group: render-${{ inputs.label }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Hitung pembagian frame
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.calc.outputs.matrix }}
+      chunk_count: ${{ steps.calc.outputs.chunk_count }}
+      first: ${{ steps.calc.outputs.first }}
+      last: ${{ steps.calc.outputs.last }}
+    steps:
+      - id: calc
+        run: |
+          python3 - <<'EOF'
+          import json, math, os
+          total = int("${{ inputs.total_frames }}")
+          first = int("${{ inputs.first_frame }}")
+          last = int("${{ inputs.last_frame }}")
+          if last < 0:
+              last = total - 1
+          chunks = max(1, int("${{ inputs.chunks }}"))
+          assert 0 <= first <= last < total, f"range tidak valid: {first}-{last} dari {total}"
+          n = last - first + 1
+          size = math.ceil(n / chunks)
+          inc = []
+          for i in range(chunks):
+              s = first + i * size
+              if s > last:
+                  break
+              e = min(s + size - 1, last)
+              inc.append({"chunk": i, "start": s, "end": e})
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("matrix=" + json.dumps({"include": inc}) + "\n")
+              f.write("chunk_count=%d\n" % len(inc))
+              f.write("first=%d\n" % first)
+              f.write("last=%d\n" % last)
+          print(f"{len(inc)} chunk, ukuran {size}, frame {first}-{last} ({n} frame)")
+          EOF
+
+  render:
+    name: Render chunk ${{ matrix.chunk }} (f${{ matrix.start }}-f${{ matrix.end }})
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install Playwright + Chromium
+        run: |
+          npm i --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Render frame ${{ matrix.start }}-${{ matrix.end }}
+        env:
+          RESUME: '1'
+        run: |
+          mkdir -p frames
+          node render.mjs frames "${{ matrix.start }}-${{ matrix.end }}" 1 ${{ inputs.quality }}
+          echo "file frame: $(ls frames/f*.jpg | wc -l)"
+      - name: Verifikasi jumlah frame
+        run: |
+          expected=$(( ${{ matrix.end }} - ${{ matrix.start }} + 1 ))
+          actual=$(ls frames/f*.jpg | wc -l)
+          echo "expected=$expected actual=$actual"
+          test "$actual" -eq "$expected"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ inputs.label }}-${{ matrix.start }}-${{ matrix.end }}
+          path: frames/*.jpg
+          retention-days: 7
+          if-no-files-found: error
+
+  combine:
+    name: Gabung jadi preview MP4
+    needs: [prepare, render]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-${{ inputs.label }}-*
+          path: frames
+          merge-multiple: true
+      - name: Cek kelengkapan + encode preview (tanpa suara)
+        run: |
+          expected=$(( ${{ needs.prepare.outputs.last }} - ${{ needs.prepare.outputs.first }} + 1 ))
+          actual=$(ls frames/f*.jpg | wc -l)
+          echo "expected=$expected actual=$actual"
+          test "$actual" -eq "$expected"
+          ffmpeg -v error -y -framerate 30 -i frames/f%04d.jpg -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p -movflags +faststart preview.mp4
+          ffprobe -v error -show_entries format=duration -show_entries stream=width,height,r_frame_rate -of compact preview.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-${{ inputs.label }}
+          path: preview.mp4
+          retention-days: 7
+          if-no-files-found: error
